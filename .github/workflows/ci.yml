@@ -75,7 +75,7 @@ jobs:
         working-directory: client
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: npm
@@ -156,7 +156,7 @@ jobs:
         run: |
           pip install pytest requests
           pytest test/cloud/smoke
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         if: hashFiles('test/client/e2e/**') != ''
         with:
           node-version: "22"
@@ -231,7 +231,7 @@ jobs:
           python-version: "3.12"
       - name: Python dependencies (pip-audit)
         run: pip install pip-audit && pip-audit -r server/requirements.txt
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
       - name: JavaScript dependencies (npm audit)
