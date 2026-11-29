@@ -24,7 +24,7 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
@@ -55,7 +55,7 @@ jobs:
           --health-interval=5s --health-timeout=5s --health-retries=20
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
@@ -103,7 +103,7 @@ jobs:
       ANSIBLE_CONFIG: ${{ github.workspace }}/cloud/ansible/ansible.cfg
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - run: pip install ansible ansible-lint yamllint
@@ -126,7 +126,7 @@ jobs:
     if: hashFiles('test/cloud/molecule/**') != ''
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - run: pip install ansible molecule "molecule-plugins[docker]" docker pytest-testinfra
@@ -226,7 +226,7 @@ jobs:
           for image in learnhub-server learnhub-client learnhub-worker; do
             docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.58.1 image               --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 "$image"
           done
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Python dependencies (pip-audit)
@@ -252,7 +252,7 @@ jobs:
         with:
           name: client-dist
           path: client/dist
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - run: pip install ansible
