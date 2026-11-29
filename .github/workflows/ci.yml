@@ -23,7 +23,7 @@ jobs:
     name: Server tests (SQLite)
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -54,7 +54,7 @@ jobs:
           --health-cmd="healthcheck.sh --connect --innodb_initialized"
           --health-interval=5s --health-timeout=5s --health-retries=20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -74,7 +74,7 @@ jobs:
       run:
         working-directory: client
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -102,7 +102,7 @@ jobs:
     env:
       ANSIBLE_CONFIG: ${{ github.workspace }}/cloud/ansible/ansible.cfg
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -125,7 +125,7 @@ jobs:
     needs: ansible
     if: hashFiles('test/cloud/molecule/**') != ''
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
@@ -140,7 +140,7 @@ jobs:
     runs-on: ubuntu-24.04
     needs: [server, client]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Build and start the stack (database primary + replica, Redis, API x2, Nginx with TLS)
         run: |
           bash cloud/scripts/gen-cert.sh
@@ -181,7 +181,7 @@ jobs:
     runs-on: ubuntu-24.04
     needs: [server]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Start the stack with Prometheus, Loki, Jaeger and Grafana
         env:
           LOG_FORMAT: json
@@ -212,7 +212,7 @@ jobs:
     name: Security scans (Trivy, pip-audit, npm audit)
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       # Trivy runs from its published container, pinned by version. Before relying on this in a
       # real project, replace the tag with the image digest you have verified.
       - name: Dependencies, secrets and configuration (filesystem scan)
@@ -247,7 +247,7 @@ jobs:
     env:
       ANSIBLE_CONFIG: ${{ github.workspace }}/cloud/ansible/ansible.cfg
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/download-artifact@v4
         with:
           name: client-dist

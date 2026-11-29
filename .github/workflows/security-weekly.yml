@@ -13,7 +13,7 @@ jobs:
   trivy:
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Filesystem scan
         run: |
           docker run --rm -v "$PWD:/src" -w /src aquasec/trivy:0.58.1 fs \
