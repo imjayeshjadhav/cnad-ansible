@@ -17,7 +17,7 @@ DIRECTORY = str(MIGRATIONS_DIR)
 
 def _wipe():
     db.session.remove()
-    db.drop_all()
+    db.metadata.drop_all(db.engine)
     with db.engine.begin() as conn:
         conn.execute(text("DROP TABLE IF EXISTS alembic_version"))
 
@@ -103,7 +103,7 @@ def test_database_created_before_migrations_is_adopted_and_upgraded(migrating_ap
 
 def test_database_created_from_current_models_is_stamped_at_head(migrating_app):
     with migrating_app.app_context():
-        db.create_all()
+        db.metadata.create_all(db.engine)
     result = init_db(migrating_app)
     assert result.exit_code == 0, result.output
     assert "schema unchanged at 0002" in result.output

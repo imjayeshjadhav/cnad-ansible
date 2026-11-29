@@ -7,3 +7,5 @@ worker/backups/
 __pycache__/
 # Local overrides for Docker Compose
 docker/.env
+# Local CA and server certificate (cloud/scripts/gen-cert.sh)
+docker/certs/

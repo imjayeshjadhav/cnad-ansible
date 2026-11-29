@@ -28,8 +28,8 @@ def test_seed_is_deterministic(app):
     from app.models import db
 
     with app.app_context():
-        db.drop_all()
-        db.create_all()
+        db.metadata.drop_all(db.engine)
+        db.metadata.create_all(db.engine)
         seed_all()
         second = sorted((c.code, len(c.enrollments)) for c in Course.query.all())
     assert first == second

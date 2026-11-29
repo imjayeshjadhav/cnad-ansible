@@ -15,7 +15,7 @@ from werkzeug.middleware.proxy_fix import ProxyFix
 
 load_dotenv()
 
-from . import cache, limits, logging_setup, metrics, tracing  # noqa: E402
+from . import cache, limits, logging_setup, metrics, replica, tracing  # noqa: E402
 from .config import Config  # noqa: E402  (environment must be loaded first)
 from .dbtools import MIGRATIONS_DIR, migrate_to_head  # noqa: E402
 from .errors import ServiceError  # noqa: E402
@@ -114,17 +114,20 @@ def create_app(config_class: type = Config) -> Flask:
         hops = app.config["TRUSTED_PROXIES"]
         app.wsgi_app = ProxyFix(app.wsgi_app, x_for=hops, x_proto=hops, x_host=hops)
     cache.init_app(app)
+    replica.init_app(app)
     metrics.init_app(app)  # before the limiter, so refused requests are counted too
     limits.init_app(app)
     CORS(app, resources={r"/api/*": {"origins": app.config["CORS_ORIGINS"]}},
          expose_headers=["X-Served-By", "X-Cache", "Retry-After"])
 
-    from .routes import admin, health, monitoring, public
+    from .routes import admin, cluster, database, health, monitoring, public
 
     app.register_blueprint(public.bp)
     app.register_blueprint(admin.bp)
     app.register_blueprint(health.bp)
     app.register_blueprint(monitoring.bp)
+    app.register_blueprint(cluster.bp)
+    app.register_blueprint(database.bp)
     _register_hooks(app)
     _register_errors(app)
 
@@ -168,7 +171,7 @@ def _init_database(app: Flask, seed: bool, retries: int | None = None) -> bool:
         for attempt in range(1, retries + 1):
             try:
                 if app.config["AUTO_CREATE_TABLES"]:
-                    db.create_all()
+                    db.metadata.create_all(db.engine)  # primary only; a replica gets its tables by replication
                     if seed:
                         seed_all()
                 else:

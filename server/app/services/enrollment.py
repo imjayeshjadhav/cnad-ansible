@@ -7,10 +7,10 @@ from ..models import Course, Enrollment, Student, db
 from .validation import validate_enrollment
 
 
-def enrollment_counts() -> dict[int, int]:
+def enrollment_counts(session=None) -> dict[int, int]:
     """course_id -> number of enrollments, in one query."""
     rows = (
-        db.session.query(Enrollment.course_id, func.count(Enrollment.enrollment_id))
+        (session or db.session).query(Enrollment.course_id, func.count(Enrollment.enrollment_id))
         .group_by(Enrollment.course_id)
         .all()
     )

@@ -11,6 +11,7 @@ def _bool(name: str, default: str) -> bool:
 
 
 _DEFAULT_DATABASE_URL = os.getenv("DATABASE_URL", "sqlite:///learnhub.db")
+_REPLICA_URL = os.getenv("DATABASE_REPLICA_URL") or None
 
 
 class Config:
@@ -18,6 +19,14 @@ class Config:
     SQLALCHEMY_DATABASE_URI = _DEFAULT_DATABASE_URL
     # Create tables straight from the models at start-up. Convenient for a throwaway
     # SQLite file; off for real databases, where `flask init-db` applies the migrations.
+    # Optional read replica for the admin statistics and CSV export (see replica.py). Leave unset
+    # for a single database. MONITOR_* are read-only accounts used to measure replica lag and to
+    # fill the admin Database page.
+    DATABASE_REPLICA_URL = _REPLICA_URL
+    SQLALCHEMY_BINDS = {"replica": _REPLICA_URL} if _REPLICA_URL else {}
+    MONITOR_URL = os.getenv("MONITOR_URL") or None
+    MONITOR_REPLICA_URL = os.getenv("MONITOR_REPLICA_URL") or None
+    REPLICA_MAX_LAG = float(os.getenv("REPLICA_MAX_LAG", "5"))  # seconds
     AUTO_CREATE_TABLES = _bool(
         "AUTO_CREATE_TABLES", "true" if _DEFAULT_DATABASE_URL.startswith("sqlite") else "false"
     )
@@ -49,6 +58,10 @@ class Config:
     LOKI_URL = os.getenv("LOKI_URL") or None
     JAEGER_URL = os.getenv("JAEGER_URL") or None
     MONITORING_TIMEOUT = float(os.getenv("MONITORING_TIMEOUT", "3"))
+    # Admin "Load balancing" page: the local autoscaler and load generator (Compose `scaling` profile)
+    AUTOSCALER_URL = os.getenv("AUTOSCALER_URL") or None
+    LOADGEN_URL = os.getenv("LOADGEN_URL") or None
+    CLUSTER_TOKEN = os.getenv("CLUSTER_TOKEN") or None  # shared secret with those two services
     LOG_DIR = os.getenv("LOG_DIR")  # e.g. /var/log/learnhub/api (created by Ansible)
     LOG_LEVEL = os.getenv("LOG_LEVEL", "INFO")
     LOG_FORMAT = os.getenv("LOG_FORMAT", "text")  # "json" for Loki
@@ -69,6 +82,9 @@ class TestConfig(Config):
     RATELIMIT_ENABLED = False  # tests that need it switch it on explicitly
     LOADTEST_KEY = None
     PROMETHEUS_URL = LOKI_URL = JAEGER_URL = None
+    DATABASE_REPLICA_URL = MONITOR_URL = MONITOR_REPLICA_URL = None
+    SQLALCHEMY_BINDS = {}
+    AUTOSCALER_URL = LOADGEN_URL = CLUSTER_TOKEN = None
     ADMIN_USERNAME = "admin"
     ADMIN_PASSWORD = "admin123"
     SEED_ON_START = False

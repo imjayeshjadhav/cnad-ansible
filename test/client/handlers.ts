@@ -1,6 +1,19 @@
 import { http, HttpResponse } from 'msw'
 import { setupServer } from 'msw/node'
-import { courses, enrollment, meta, readiness, stats } from './fixtures'
+import {
+  clusterStatus,
+  courses,
+  databaseStatus,
+  enrollment,
+  logLines,
+  meta,
+  monitoringSeries,
+  monitoringSummary,
+  readiness,
+  stats,
+  traceDetail,
+  traces,
+} from './fixtures'
 
 export const API = 'http://localhost/api'
 
@@ -62,6 +75,36 @@ export const handlers = [
     HttpResponse.json({ ...courses.find((c) => c.course_id === Number(params.id)), ...(await request.json() as object) }),
   ),
   http.delete(`${API}/admin/courses/:id`, () => new HttpResponse(null, { status: 204 })),
+
+  // Monitoring
+  http.get(`${API}/admin/monitoring/summary`, () => HttpResponse.json(monitoringSummary)),
+  http.get(`${API}/admin/monitoring/series`, ({ request }) =>
+    HttpResponse.json({ ...monitoringSeries, range: new URL(request.url).searchParams.get('range') ?? '1h' }),
+  ),
+  http.get(`${API}/admin/monitoring/logs`, ({ request }) => {
+    const params = new URL(request.url).searchParams
+    const level = params.get('level')
+    const q = (params.get('q') ?? '').toLowerCase()
+    return HttpResponse.json(logLines.filter((l) => (!level || l.level === level) && (!q || l.message.toLowerCase().includes(q))))
+  }),
+  http.get(`${API}/admin/monitoring/traces`, () => HttpResponse.json(traces)),
+  http.get(`${API}/admin/monitoring/traces/:id`, ({ params }) => HttpResponse.json({ ...traceDetail, trace_id: params.id })),
+
+  // Load balancing
+  http.get(`${API}/admin/cluster/status`, () => HttpResponse.json(clusterStatus())),
+  http.post(`${API}/admin/cluster/scale`, async ({ request }) => {
+    const { replicas } = (await request.json()) as { replicas: number }
+    return HttpResponse.json(clusterStatus({ desired: replicas }))
+  }),
+  http.post(`${API}/admin/cluster/autoscale`, async ({ request }) => {
+    const { enabled } = (await request.json()) as { enabled: boolean }
+    return HttpResponse.json(clusterStatus({ autoscale: { ...clusterStatus().autoscale, enabled } }))
+  }),
+  http.post(`${API}/admin/cluster/loadtest`, () => HttpResponse.json(clusterStatus())),
+  http.post(`${API}/admin/cluster/loadtest/stop`, () => HttpResponse.json(clusterStatus())),
+
+  // Database
+  http.get(`${API}/admin/database`, () => HttpResponse.json(databaseStatus())),
 ]
 
 export const server = setupServer(...handlers)

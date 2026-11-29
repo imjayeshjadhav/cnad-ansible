@@ -13,6 +13,9 @@ const Login = lazy(() => import('./pages/admin/Login'))
 const Overview = lazy(() => import('./pages/admin/Overview'))
 const Courses = lazy(() => import('./pages/admin/Courses'))
 const Enrollments = lazy(() => import('./pages/admin/Enrollments'))
+const Monitoring = lazy(() => import('./pages/admin/Monitoring'))
+const LoadBalancing = lazy(() => import('./pages/admin/LoadBalancing'))
+const DatabasePage = lazy(() => import('./pages/admin/Database'))
 
 /** The route table, separate from the router so tests can mount it in a MemoryRouter. */
 export function AppRoutes() {
@@ -31,6 +34,9 @@ export function AppRoutes() {
             <Route index element={<Overview />} />
             <Route path="courses" element={<Courses />} />
             <Route path="enrollments" element={<Enrollments />} />
+            <Route path="monitoring" element={<Monitoring />} />
+            <Route path="load-balancing" element={<LoadBalancing />} />
+            <Route path="database" element={<DatabasePage />} />
           </Route>
         </Route>
       </Routes>

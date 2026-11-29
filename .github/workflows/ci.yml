@@ -141,11 +141,18 @@ jobs:
     needs: [server, client]
     steps:
       - uses: actions/checkout@v4
-      - name: Build and start the stack
-        run: docker compose -f cloud/docker/docker-compose.yml up -d --build --wait --wait-timeout 180
-      - name: Smoke tests through Nginx
+      - name: Build and start the stack (database primary + replica, Redis, API x2, Nginx with TLS)
+        run: |
+          bash cloud/scripts/gen-cert.sh
+          docker compose -f cloud/docker/docker-compose.yml up -d --build --wait --wait-timeout 240
+      - name: Replication is running and the replica is read-only
+        run: |
+          docker compose -f cloud/docker/docker-compose.yml exec -T mariadb-replica             mariadb -uroot -plocal-root-password -e "SHOW REPLICA STATUS\G" | tee /dev/stderr | grep -q "Slave_SQL_Running: Yes"
+      - name: Smoke tests through Nginx (HTTP and HTTPS)
         env:
           BASE_URL: http://localhost:8080
+          HTTPS_URL: https://localhost:8443
+          CA_FILE: cloud/docker/certs/ca.pem
         run: |
           pip install pytest requests
           pytest test/cloud/smoke
@@ -169,10 +176,72 @@ jobs:
         if: always()
         run: docker compose -f cloud/docker/docker-compose.yml down -v
 
+  observability:
+    name: Observability profile (metrics, logs, traces)
+    runs-on: ubuntu-24.04
+    needs: [server]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start the stack with Prometheus, Loki, Jaeger and Grafana
+        env:
+          LOG_FORMAT: json
+          OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+          OTEL_TRACE: "on"
+          OTEL_EXPORTER_HOSTPORT: jaeger:4317
+        run: |
+          bash cloud/scripts/gen-cert.sh
+          COMPOSE_PROFILES=observability docker compose -f cloud/docker/docker-compose.yml up -d --build --wait --wait-timeout 300
+      - name: Every Prometheus target is up and a trace spans Nginx and the API
+        run: |
+          for i in 1 2 3 4 5; do curl -fs http://localhost:8080/api/courses >/dev/null; done
+          sleep 20
+          curl -fs http://localhost:9090/api/v1/targets | python3 -c "
+          import sys, json
+          targets = json.load(sys.stdin)['data']['activeTargets']
+          down = [t['scrapeUrl'] for t in targets if t['health'] != 'up']
+          assert targets and not down, f'targets down: {down}'"
+          curl -fs "http://localhost:16686/api/services" | grep -q learnhub-nginx
+      - name: Logs on failure
+        if: failure()
+        run: COMPOSE_PROFILES=observability docker compose -f cloud/docker/docker-compose.yml logs --tail 80
+      - name: Stop the stack
+        if: always()
+        run: COMPOSE_PROFILES=observability docker compose -f cloud/docker/docker-compose.yml down -v
+
+  security:
+    name: Security scans (Trivy, pip-audit, npm audit)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      # Trivy runs from its published container, pinned by version. Before relying on this in a
+      # real project, replace the tag with the image digest you have verified.
+      - name: Dependencies, secrets and configuration (filesystem scan)
+        run: |
+          docker run --rm -v "$PWD:/src" -w /src aquasec/trivy:0.58.1 fs             --scanners vuln,secret,misconfig --severity HIGH,CRITICAL --ignore-unfixed             --skip-dirs client/node_modules --skip-dirs server/.venv --exit-code 1 .
+      - name: Container images (server, client, worker)
+        run: |
+          docker build -q -t learnhub-server server
+          docker build -q -t learnhub-client client
+          docker build -q -t learnhub-worker cloud/worker
+          for image in learnhub-server learnhub-client learnhub-worker; do
+            docker run --rm -v /var/run/docker.sock:/var/run/docker.sock aquasec/trivy:0.58.1 image               --severity HIGH,CRITICAL --ignore-unfixed --exit-code 1 "$image"
+          done
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Python dependencies (pip-audit)
+        run: pip install pip-audit && pip-audit -r server/requirements.txt
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: JavaScript dependencies (npm audit)
+        working-directory: client
+        run: npm audit --audit-level=high
+
   deploy:
     name: Deploy to AWS
     runs-on: ubuntu-24.04
-    needs: [server-mariadb, client, ansible, stack]
+    needs: [server-mariadb, client, ansible, stack, observability, security]
     if: github.event_name == 'workflow_dispatch' && inputs.deploy
     environment: aws   # add required reviewers on this environment in GitHub
     env:

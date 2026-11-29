@@ -16,6 +16,10 @@ from prometheus_client import (CONTENT_TYPE_LATEST, REGISTRY, CollectorRegistry,
 
 HOSTNAME = socket.gethostname()
 
+# One-off commands (flask init-db) import this module without Gunicorn, whose start hook normally creates the directory.
+if os.environ.get("PROMETHEUS_MULTIPROC_DIR"):
+    os.makedirs(os.environ["PROMETHEUS_MULTIPROC_DIR"], exist_ok=True)
+
 REQUESTS = Counter("http_requests_total", "HTTP requests handled", ["method", "route", "status"])
 LATENCY = Histogram(
     "http_request_duration_seconds", "HTTP request latency in seconds", ["method", "route"],
@@ -23,6 +27,7 @@ LATENCY = Histogram(
 )
 IN_FLIGHT = Gauge("http_requests_in_flight", "Requests being handled right now", multiprocess_mode="livesum")
 ENROLLMENTS = Counter("enrollments_total", "Enrollment attempts by outcome", ["outcome"])
+DB_READS = Counter("db_reads_total", "Lag-tolerant reads by the database that served them", ["target"])
 CACHE = Counter("cache_requests_total", "Catalogue cache lookups", ["result"])
 RATE_LIMITED = Counter("rate_limited_total", "Requests refused with 429", ["scope"])
 # One series per replica: lets dashboards show the container name next to its address

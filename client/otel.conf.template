@@ -1,0 +1,12 @@
+# OpenTelemetry tracing for Nginx. Rendered into conf.d/10-otel.conf at start-up.
+# OTEL_TRACE=on switches it on (stack.sh does that for the observability profile);
+# OTEL_EXPORTER_HOSTPORT is Jaeger's OTLP/gRPC address. The default points at localhost, so
+# a stack without Jaeger starts cleanly and simply exports nothing.
+otel_exporter {
+    endpoint ${OTEL_EXPORTER_HOSTPORT};
+}
+otel_service_name learnhub-nginx;
+
+map "" $otel_switch {
+    default ${OTEL_TRACE};
+}

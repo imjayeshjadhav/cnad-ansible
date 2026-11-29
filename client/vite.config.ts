@@ -36,6 +36,8 @@ export default defineConfig({
     globals: true,
     setupFiles: [path.resolve(__dirname, '../test/client/setup.ts')],
     css: false,
+    // Heavy lazy-loaded pages (recharts) make parallel cold starts slow; keep the 3 s waits reliable
+    maxWorkers: 3,
     // Absolute API URL so MSW can intercept fetch in Node
     env: { VITE_API_BASE: 'http://localhost/api' },
     coverage: {

@@ -23,7 +23,8 @@ done
 
 if [[ " ${profiles[*]:-} " == *" observability "* ]]; then
   export LOG_FORMAT=json                                   # structured logs for Loki
-  export OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318    # traces to Jaeger
+  export OTEL_EXPORTER_OTLP_ENDPOINT=http://jaeger:4318    # API traces to Jaeger
+  export OTEL_TRACE=on OTEL_EXPORTER_HOSTPORT=jaeger:4317   # Nginx traces to Jaeger
 fi
 if ((${#profiles[@]})); then
   COMPOSE_PROFILES="$(IFS=,; echo "${profiles[*]}")"
@@ -31,7 +32,8 @@ if ((${#profiles[@]})); then
 fi
 
 case "$ACTION" in
-  up)   "${COMPOSE[@]}" up -d --build --wait --wait-timeout 300 ;;
+  up)   bash "$ROOT/cloud/scripts/gen-cert.sh" >/dev/null
+        "${COMPOSE[@]}" up -d --build --wait --wait-timeout 300 ;;
   down) COMPOSE_PROFILES="observability,scaling" "${COMPOSE[@]}" down -v ;;
   ps)   COMPOSE_PROFILES="observability,scaling" "${COMPOSE[@]}" ps ;;
   logs) COMPOSE_PROFILES="observability,scaling" "${COMPOSE[@]}" logs -f --tail 50 "$@" ;;

@@ -6,7 +6,7 @@ import time
 from flask import Blueprint, current_app, jsonify
 from sqlalchemy import text
 
-from .. import cache
+from .. import cache, replica
 from ..models import db
 
 bp = Blueprint("health", __name__, url_prefix="/api")
@@ -38,6 +38,7 @@ def readiness():
         "served_by": socket.gethostname(),
         "uptime_seconds": int(time.time() - STARTED_AT),
         "redis": cache.status(),
+        "replica": replica.status(),
         "database": {
             "connected": connected,
             "engine": url.get_backend_name(),

@@ -1,5 +1,5 @@
 import * as DialogPrimitive from '@radix-ui/react-dialog'
-import { BookOpen, ExternalLink, LayoutDashboard, LogOut, Menu, Users, X } from 'lucide-react'
+import { Activity, BookOpen, Database, ExternalLink, LayoutDashboard, LogOut, Menu, Network, Users, X } from 'lucide-react'
 import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { clearSession, getSession } from '@/lib/auth'
@@ -11,17 +11,20 @@ const nav = [
   { to: '/admin', label: 'Overview', icon: LayoutDashboard, end: true },
   { to: '/admin/courses', label: 'Courses', icon: BookOpen, end: false },
   { to: '/admin/enrollments', label: 'Enrollments', icon: Users, end: false },
+  { to: '/admin/monitoring', label: 'Monitoring', icon: Activity, end: false },
+  { to: '/admin/load-balancing', label: 'Load balancing', icon: Network, end: false },
+  { to: '/admin/database', label: 'Database', icon: Database, end: false },
 ]
 
 function SidebarContent({ onSignOut }: { onSignOut: () => void }) {
   const session = getSession()
   return (
-    <div className="flex h-full flex-col">
+    <div className="flex h-full min-h-0 flex-col">
       <div className="px-5 pt-6 pb-8">
         <Wordmark tone="chalk" />
         <p className="mt-1 pl-[38px] text-xs text-chalk/60">Administration</p>
       </div>
-      <nav aria-label="Admin" className="flex flex-col gap-1 px-3">
+      <nav aria-label="Admin" className="flex min-h-0 flex-col gap-1 overflow-y-auto px-3">
         {nav.map(({ to, label, icon: Icon, end }) => (
           <NavLink
             key={to}

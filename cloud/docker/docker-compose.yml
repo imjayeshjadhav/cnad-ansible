@@ -9,29 +9,76 @@
 name: learnhub
 
 x-db-env: &db-env
-  DB_HOST: mariadb
+  DB_HOST: ${DB_REPLICA_HOST:-mariadb-replica}   # reports and backups read the replica, not the primary
   DB_PORT: "3306"
   DB_NAME: learnhub_db
 
+x-mariadb-env: &mariadb-env
+  MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-local-root-password}
+  MARIADB_DATABASE: learnhub_db
+  MARIADB_USER: learnhub
+  MARIADB_PASSWORD: ${DB_APP_PASSWORD:-local-app-password}
+  MARIADB_REPORT_PASSWORD: ${DB_REPORT_PASSWORD:-local-report-password}
+  MARIADB_REPL_PASSWORD: ${DB_REPL_PASSWORD:-local-repl-password}
+  MARIADB_MONITOR_PASSWORD: ${DB_MONITOR_PASSWORD:-local-monitor-password}
+
 services:
+  # Primary: takes every write. TLS is on; personal accounts and the replication user require it.
+  # The port is published for shared access: 127.0.0.1 by default (this machine only). Set
+  # DB_BIND_ADDR to a LAN address to share it, and read cloud/docs/database-access.md first.
   mariadb:
-    image: mariadb:11.4
-    environment:
-      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-local-root-password}
-      MARIADB_DATABASE: learnhub_db
-      MARIADB_USER: learnhub
-      MARIADB_PASSWORD: ${DB_APP_PASSWORD:-local-app-password}
-      MARIADB_REPORT_PASSWORD: ${DB_REPORT_PASSWORD:-local-report-password}
+    build:
+      context: ./mariadb
+      args:
+        ROLE: primary
+    environment: *mariadb-env
     volumes:
       - db-data:/var/lib/mysql
-      # Creates the read-only report user for the worker on first start
-      - ./initdb:/docker-entrypoint-initdb.d:ro
+      - ./certs:/certs:ro   # created by cloud/scripts/gen-cert.sh
+    ports:
+      - "${DB_BIND_ADDR:-127.0.0.1}:${DB_PUBLIC_PORT:-3307}:3306"
     healthcheck:
       test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
       interval: 5s
       timeout: 5s
       retries: 20
     restart: unless-stopped
+
+  # Replica: a read-only copy of the primary (GTID replication over TLS). Serves the admin
+  # statistics, the CSV export, the worker's reports and backups, and is the failover target.
+  mariadb-replica:
+    build:
+      context: ./mariadb
+      args:
+        ROLE: replica
+    environment: *mariadb-env
+    volumes:
+      - replica-data:/var/lib/mysql
+      - ./certs:/certs:ro
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    depends_on:
+      mariadb:
+        condition: service_healthy
+    restart: unless-stopped
+
+  # One-off: copy the primary onto the replica and start replication (does nothing if already running)
+  replica-init:
+    image: mariadb:11.4
+    entrypoint: ["bash", "/replica-init.sh"]
+    environment:
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-local-root-password}
+      MARIADB_REPL_PASSWORD: ${DB_REPL_PASSWORD:-local-repl-password}
+    volumes:
+      - ./mariadb/replica-init.sh:/replica-init.sh:ro
+      - ./certs:/certs:ro
+    depends_on:
+      mariadb-replica:
+        condition: service_healthy
+    restart: "no"
 
   # Catalogue cache and rate-limit counters shared by every API replica (no persistence: cache only)
   redis:
@@ -52,7 +99,7 @@ services:
     build: ../../server
     command: ["flask", "--app", "wsgi", "init-db"]
     environment:
-      DATABASE_URL: mysql+pymysql://learnhub:${DB_APP_PASSWORD:-local-app-password}@mariadb:3306/learnhub_db
+      DATABASE_URL: mysql+pymysql://learnhub:${DB_APP_PASSWORD:-local-app-password}@${DB_PRIMARY_HOST:-mariadb}:3306/learnhub_db
       SEED_ON_START: "false"
       AUTO_CREATE_TABLES: "false"
     depends_on:
@@ -63,7 +110,7 @@ services:
   server:
     build: ../../server
     environment:
-      DATABASE_URL: mysql+pymysql://learnhub:${DB_APP_PASSWORD:-local-app-password}@mariadb:3306/learnhub_db
+      DATABASE_URL: mysql+pymysql://learnhub:${DB_APP_PASSWORD:-local-app-password}@${DB_PRIMARY_HOST:-mariadb}:3306/learnhub_db
       SECRET_KEY: ${SECRET_KEY:-local-secret-key-change-me}
       ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
       ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin123}
@@ -71,6 +118,12 @@ services:
       AUTO_CREATE_TABLES: "false"
       GUNICORN_WORKERS: "2"
       REDIS_URL: redis://:${REDIS_PASSWORD:-local-redis-password}@redis:6379/0
+      # Read replica for the admin statistics and CSV export (falls back to the primary if it lags)
+      DATABASE_REPLICA_URL: ${DB_REPLICA_URL-mysql+pymysql://learnhub:${DB_APP_PASSWORD:-local-app-password}@mariadb-replica:3306/learnhub_db}
+      REPLICA_MAX_LAG: "5"
+      # Read-only monitoring account, for replica lag and the admin Database page
+      MONITOR_URL: mysql+pymysql://monitor:${DB_MONITOR_PASSWORD:-local-monitor-password}@${DB_PRIMARY_HOST:-mariadb}:3306/
+      MONITOR_REPLICA_URL: ${DB_MONITOR_REPLICA_URL-mysql+pymysql://monitor:${DB_MONITOR_PASSWORD:-local-monitor-password}@mariadb-replica:3306/}
       # `stack.sh up obs` switches these on: JSON logs for Loki and traces to Jaeger
       LOG_FORMAT: ${LOG_FORMAT:-text}
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
@@ -78,6 +131,10 @@ services:
       PROMETHEUS_URL: http://prometheus:9090
       LOKI_URL: http://loki:3100
       JAEGER_URL: http://jaeger:16686
+      # The admin Load balancing page talks to these (scaling profile) through the API
+      AUTOSCALER_URL: http://autoscaler:8000
+      LOADGEN_URL: http://loadgen:8000
+      CLUSTER_TOKEN: ${CLUSTER_TOKEN:-local-cluster-token}
       # Lets the load generator skip rate limits during the autoscaling demo
       LOADTEST_KEY: ${LOADTEST_KEY:-local-loadtest-key}
     deploy:
@@ -85,6 +142,8 @@ services:
       replicas: 2
     depends_on:
       init-db:
+        condition: service_completed_successfully
+      replica-init:
         condition: service_completed_successfully
       redis:
         condition: service_healthy
@@ -94,8 +153,16 @@ services:
     build: ../../client
     environment:
       API_UPSTREAM: server:5000
+      OTEL_TRACE: ${OTEL_TRACE:-off}
+      OTEL_EXPORTER_HOSTPORT: ${OTEL_EXPORTER_HOSTPORT:-127.0.0.1:4317}
+      HTTPS_REDIRECT: ${HTTPS_REDIRECT:-off}
+      HTTPS_PUBLIC_PORT: ${HTTPS_PORT:-8443}
+      HSTS_VALUE: ${HSTS_VALUE:-}
     ports:
       - "${WEB_PORT:-8080}:80"
+      - "${HTTPS_PORT:-8443}:443"
+    volumes:
+      - ./certs:/certs:ro
     depends_on:
       server:
         condition: service_healthy
@@ -105,7 +172,7 @@ services:
     build: ../worker
     environment:
       <<: *db-env
-      DATABASE_URL: mysql+pymysql://learnhub_report:${DB_REPORT_PASSWORD:-local-report-password}@mariadb:3306/learnhub_db
+      DATABASE_URL: mysql+pymysql://learnhub_report:${DB_REPORT_PASSWORD:-local-report-password}@${DB_REPLICA_HOST:-mariadb-replica}:3306/learnhub_db
       DB_USER: learnhub_report
       DB_PASSWORD: ${DB_REPORT_PASSWORD:-local-report-password}
       WORKER_INTERVAL_SECONDS: ${WORKER_INTERVAL_SECONDS:-3600}
@@ -113,6 +180,8 @@ services:
       - worker-output:/var/lib/learnhub
     depends_on:
       init-db:
+        condition: service_completed_successfully
+      replica-init:
         condition: service_completed_successfully
     restart: unless-stopped
 
@@ -178,6 +247,45 @@ services:
     mem_limit: 512m
     restart: unless-stopped
 
+  # ---- scaling profile: bash cloud/scripts/stack.sh up obs scaling ----------------------------
+  # LOCAL DEMO ONLY. The autoscaler mounts the Docker socket (effectively root on the host) so it
+  # can start and stop API containers; it is never deployed to AWS.
+  autoscaler:
+    profiles: [scaling]
+    build: ../autoscaler
+    environment:
+      PROMETHEUS_URL: http://prometheus:9090
+      CLUSTER_TOKEN: ${CLUSTER_TOKEN:-local-cluster-token}
+      COMPOSE_PROJECT: learnhub
+      # New API replicas are created from this compose file, so they need the same settings
+      # as the existing ones: pass through every variable the file interpolates.
+      DB_APP_PASSWORD: ${DB_APP_PASSWORD:-local-app-password}
+      SECRET_KEY: ${SECRET_KEY:-local-secret-key-change-me}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin123}
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-local-redis-password}
+      LOADTEST_KEY: ${LOADTEST_KEY:-local-loadtest-key}
+      LOG_FORMAT: ${LOG_FORMAT:-text}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ../..:/project:ro
+    depends_on: [prometheus]
+    mem_limit: 256m
+    restart: unless-stopped
+
+  loadgen:
+    profiles: [scaling]
+    build: ../loadgen
+    environment:
+      TARGET: http://client
+      LOADTEST_KEY: ${LOADTEST_KEY:-local-loadtest-key}
+      CLUSTER_TOKEN: ${CLUSTER_TOKEN:-local-cluster-token}
+    depends_on: [client]
+    mem_limit: 256m
+    restart: unless-stopped
+
 volumes:
   db-data:
+  replica-data:
   worker-output:

@@ -32,7 +32,7 @@ def app():
     yield application
     with application.app_context():
         db.session.remove()
-        db.drop_all()
+        db.metadata.drop_all(db.engine)
 
 
 @pytest.fixture()

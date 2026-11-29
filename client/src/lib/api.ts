@@ -1,12 +1,22 @@
 import { clearSession, getSession } from './auth'
 import type {
   AdminStats,
+  ClusterStatus,
   Course,
   CourseInput,
+  DatabaseStatus,
   Enrollment,
+  LoadTestRequest,
+  LogFilters,
+  LogLine,
   Meta,
+  MonitoringRange,
+  MonitoringSeries,
+  MonitoringSummary,
   Readiness,
   StudentRecord,
+  TraceDetail,
+  TraceSummary,
 } from './types'
 
 const BASE = import.meta.env.VITE_API_BASE ?? '/api'
@@ -126,6 +136,25 @@ export const api = {
       request<Course>(`/admin/courses/${id}`, { method: 'PUT', body, auth: true }),
     deleteCourse: (id: number) =>
       request<void>(`/admin/courses/${id}`, { method: 'DELETE', auth: true }),
+    monitoringSummary: (signal?: AbortSignal) =>
+      request<MonitoringSummary>('/admin/monitoring/summary', { auth: true, signal }),
+    monitoringSeries: (range: MonitoringRange, signal?: AbortSignal) =>
+      request<MonitoringSeries>(`/admin/monitoring/series${query({ range })}`, { auth: true, signal }),
+    monitoringLogs: (filters: LogFilters, signal?: AbortSignal) =>
+      request<LogLine[]>(`/admin/monitoring/logs${query({ minutes: 15, limit: 100, ...filters })}`, { auth: true, signal }),
+    monitoringTraces: (signal?: AbortSignal) =>
+      request<TraceSummary[]>(`/admin/monitoring/traces${query({ limit: 20, lookback: '1h' })}`, { auth: true, signal }),
+    monitoringTrace: (traceId: string, signal?: AbortSignal) =>
+      request<TraceDetail>(`/admin/monitoring/traces/${encodeURIComponent(traceId)}`, { auth: true, signal }),
+    clusterStatus: (signal?: AbortSignal) => request<ClusterStatus>('/admin/cluster/status', { auth: true, signal }),
+    scaleCluster: (replicas: number) =>
+      request<ClusterStatus>('/admin/cluster/scale', { method: 'POST', body: { replicas }, auth: true }),
+    setAutoscale: (enabled: boolean) =>
+      request<ClusterStatus>('/admin/cluster/autoscale', { method: 'POST', body: { enabled }, auth: true }),
+    startLoadTest: (body: LoadTestRequest) =>
+      request<ClusterStatus>('/admin/cluster/loadtest', { method: 'POST', body, auth: true }),
+    stopLoadTest: () => request<ClusterStatus>('/admin/cluster/loadtest/stop', { method: 'POST', auth: true }),
+    database: (signal?: AbortSignal) => request<DatabaseStatus>('/admin/database', { auth: true, signal }),
     exportEnrollments: async (filters: EnrollmentFilters = {}): Promise<Blob> => {
       const session = getSession()
       const response = await fetch(

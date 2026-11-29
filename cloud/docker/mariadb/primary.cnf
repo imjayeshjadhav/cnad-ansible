@@ -1,0 +1,18 @@
+# Primary: takes all writes and ships its binary log to the replica.
+[mariadbd]
+server_id                = 1
+# Each server writes its own GTID domain, so a promoted replica never clashes with old events
+gtid_domain_id           = 1
+log_bin                  = mysql-bin
+binlog_format            = ROW
+binlog_expire_logs_seconds = 604800
+max_binlog_size          = 100M
+
+# TLS: required by the replication user and by every personal (shared-access) account
+ssl_ca                   = /certs/ca.pem
+ssl_cert                 = /certs/server.pem
+ssl_key                  = /certs/server-key.pem
+
+character-set-server     = utf8mb4
+collation-server         = utf8mb4_unicode_ci
+skip-name-resolve
