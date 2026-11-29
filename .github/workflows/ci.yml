@@ -87,7 +87,7 @@ jobs:
         if: hashFiles('test/client/unit/**', 'test/client/integration/**') != ''
         run: npm test
       - run: npm run build
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: client-dist
           path: client/dist
