@@ -1,0 +1,12 @@
+---
+galaxy_info:
+  role_name: learnhub_api
+  author: LearnHub
+  description: Deploys the Flask API under Gunicorn and systemd
+  license: MIT
+  min_ansible_version: "2.15"
+  platforms:
+    - name: Ubuntu
+      versions: [noble]
+dependencies:
+  - role: python

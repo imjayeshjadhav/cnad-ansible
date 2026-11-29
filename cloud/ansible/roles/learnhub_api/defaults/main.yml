@@ -1,0 +1,6 @@
+---
+learnhub_api_dir: "{{ learnhub_home }}/server"
+learnhub_api_venv: "{{ learnhub_home }}/venv"
+learnhub_api_workers: 3
+learnhub_api_version: 2.0.0
+learnhub_api_admin_username: admin

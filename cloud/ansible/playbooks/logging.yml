@@ -1,0 +1,7 @@
+---
+- name: LearnHub log directories and rotation
+  hosts: lab
+  become: true
+  roles:
+    - role: logging
+      tags: [logging]

@@ -1,0 +1,16 @@
+---
+- name: Converge the MariaDB role
+  hosts: all
+  become: true
+  vars:
+    # Test-only values: the instance's own address stands in for the private IP
+    mariadb_bind_address: "{{ ansible_default_ipv4.address }}"
+    mariadb_database: learnhub_db
+    mariadb_app_user: learnhub
+    mariadb_app_password: molecule-app-password
+    mariadb_app_hosts: ["10.0.1.11"]
+    mariadb_report_user: learnhub_report
+    mariadb_report_password: molecule-report-password
+    mariadb_report_hosts: ["10.0.3.11"]
+  roles:
+    - mariadb

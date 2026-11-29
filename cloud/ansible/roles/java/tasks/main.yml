@@ -1,0 +1,31 @@
+---
+- name: Install Java runtime
+  ansible.builtin.apt:
+    name: "{{ java_package }}"
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Find the Java home directory
+  ansible.builtin.shell: set -o pipefail && dirname "$(dirname "$(readlink -f "$(command -v java)")")"
+  args:
+    executable: /bin/bash
+  register: java_home
+  changed_when: false
+
+- name: Export JAVA_HOME for all login shells
+  ansible.builtin.template:
+    src: java.sh.j2
+    dest: /etc/profile.d/java.sh
+    owner: root
+    group: root
+    mode: "0644"
+
+- name: Read installed Java version
+  ansible.builtin.command: java -version
+  register: java_version
+  changed_when: false
+
+- name: Report Java version
+  ansible.builtin.debug:
+    msg: "{{ inventory_hostname }}: {{ java_version.stderr_lines | first }} (JAVA_HOME={{ java_home.stdout }})"

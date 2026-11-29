@@ -1,0 +1,25 @@
+---
+- name: Install Git
+  ansible.builtin.apt:
+    name: git
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Apply system-wide Git settings
+  community.general.git_config:
+    scope: system
+    name: "{{ item.name }}"
+    value: "{{ item.value }}"
+  loop: "{{ git_system_config }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Read installed Git version  # noqa: command-instead-of-module (read-only version report; the git module manages repositories)
+  ansible.builtin.command: git --version
+  register: git_version
+  changed_when: false
+
+- name: Report Git version
+  ansible.builtin.debug:
+    msg: "{{ inventory_hostname }}: {{ git_version.stdout }}"

@@ -1,0 +1,16 @@
+---
+- name: Install Python runtime and tooling
+  ansible.builtin.apt:
+    name: "{{ python_packages }}"
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Read installed Python version
+  ansible.builtin.command: python3 --version
+  register: python_version
+  changed_when: false
+
+- name: Report Python version
+  ansible.builtin.debug:
+    msg: "{{ inventory_hostname }}: {{ python_version.stdout }}"

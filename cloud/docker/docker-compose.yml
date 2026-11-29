@@ -1,0 +1,183 @@
+# The whole LearnHub stack on one machine, as containers:
+#
+#   docker compose -f cloud/docker/docker-compose.yml up --build
+#   open http://localhost:8080
+#
+# Same three tiers as the EC2 deployment: web (client + 2 API replicas), db, worker.
+# Optional profiles (see cloud/scripts/stack.sh): observability, scaling.
+# Defaults are for local use only; copy .env.example to .env to change them.
+name: learnhub
+
+x-db-env: &db-env
+  DB_HOST: mariadb
+  DB_PORT: "3306"
+  DB_NAME: learnhub_db
+
+services:
+  mariadb:
+    image: mariadb:11.4
+    environment:
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:-local-root-password}
+      MARIADB_DATABASE: learnhub_db
+      MARIADB_USER: learnhub
+      MARIADB_PASSWORD: ${DB_APP_PASSWORD:-local-app-password}
+      MARIADB_REPORT_PASSWORD: ${DB_REPORT_PASSWORD:-local-report-password}
+    volumes:
+      - db-data:/var/lib/mysql
+      # Creates the read-only report user for the worker on first start
+      - ./initdb:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  # Catalogue cache and rate-limit counters shared by every API replica (no persistence: cache only)
+  redis:
+    image: redis:8-alpine
+    command: ["redis-server", "--requirepass", "${REDIS_PASSWORD:-local-redis-password}",
+              "--maxmemory", "64mb", "--maxmemory-policy", "allkeys-lru", "--save", ""]
+    environment:
+      REDIS_PASSWORD: ${REDIS_PASSWORD:-local-redis-password}
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli -a \"$$REDIS_PASSWORD\" --no-auth-warning ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    restart: unless-stopped
+
+  # One-off release step: apply schema migrations and load demo data, then exit
+  init-db:
+    build: ../../server
+    command: ["flask", "--app", "wsgi", "init-db"]
+    environment:
+      DATABASE_URL: mysql+pymysql://learnhub:${DB_APP_PASSWORD:-local-app-password}@mariadb:3306/learnhub_db
+      SEED_ON_START: "false"
+      AUTO_CREATE_TABLES: "false"
+    depends_on:
+      mariadb:
+        condition: service_healthy
+    restart: "no"
+
+  server:
+    build: ../../server
+    environment:
+      DATABASE_URL: mysql+pymysql://learnhub:${DB_APP_PASSWORD:-local-app-password}@mariadb:3306/learnhub_db
+      SECRET_KEY: ${SECRET_KEY:-local-secret-key-change-me}
+      ADMIN_USERNAME: ${ADMIN_USERNAME:-admin}
+      ADMIN_PASSWORD: ${ADMIN_PASSWORD:-admin123}
+      SEED_ON_START: "false"
+      AUTO_CREATE_TABLES: "false"
+      GUNICORN_WORKERS: "2"
+      REDIS_URL: redis://:${REDIS_PASSWORD:-local-redis-password}@redis:6379/0
+      # `stack.sh up obs` switches these on: JSON logs for Loki and traces to Jaeger
+      LOG_FORMAT: ${LOG_FORMAT:-text}
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      # Where the admin Monitoring page reads from (503 with a hint if the profile is not running)
+      PROMETHEUS_URL: http://prometheus:9090
+      LOKI_URL: http://loki:3100
+      JAEGER_URL: http://jaeger:16686
+      # Lets the load generator skip rate limits during the autoscaling demo
+      LOADTEST_KEY: ${LOADTEST_KEY:-local-loadtest-key}
+    deploy:
+      # Two stateless replicas: Nginx spreads requests across both
+      replicas: 2
+    depends_on:
+      init-db:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+
+  client:
+    build: ../../client
+    environment:
+      API_UPSTREAM: server:5000
+    ports:
+      - "${WEB_PORT:-8080}:80"
+    depends_on:
+      server:
+        condition: service_healthy
+    restart: unless-stopped
+
+  worker:
+    build: ../worker
+    environment:
+      <<: *db-env
+      DATABASE_URL: mysql+pymysql://learnhub_report:${DB_REPORT_PASSWORD:-local-report-password}@mariadb:3306/learnhub_db
+      DB_USER: learnhub_report
+      DB_PASSWORD: ${DB_REPORT_PASSWORD:-local-report-password}
+      WORKER_INTERVAL_SECONDS: ${WORKER_INTERVAL_SECONDS:-3600}
+    volumes:
+      - worker-output:/var/lib/learnhub
+    depends_on:
+      init-db:
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+  # ---- observability profile: bash cloud/scripts/stack.sh up obs --------------------------
+  prometheus:
+    profiles: [observability]
+    image: prom/prometheus:v3.5.0
+    command: ["--config.file=/etc/prometheus/prometheus.yml", "--storage.tsdb.retention.time=24h"]
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+    ports:
+      - "127.0.0.1:9090:9090"
+    mem_limit: 512m
+    restart: unless-stopped
+
+  loki:
+    profiles: [observability]
+    image: grafana/loki:3.5.0
+    command: ["-config.file=/etc/loki/loki.yml"]
+    volumes:
+      - ./observability/loki.yml:/etc/loki/loki.yml:ro
+    mem_limit: 512m
+    restart: unless-stopped
+
+  # Reads every container's logs from the Docker socket (read-only) and sends them to Loki
+  alloy:
+    profiles: [observability]
+    image: grafana/alloy:v1.10.0
+    command: ["run", "/etc/alloy/config.alloy", "--storage.path=/var/lib/alloy/data"]
+    user: root
+    volumes:
+      - ./observability/config.alloy:/etc/alloy/config.alloy:ro
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    depends_on: [loki]
+    mem_limit: 256m
+    restart: unless-stopped
+
+  jaeger:
+    profiles: [observability]
+    image: jaegertracing/jaeger:2.9.0
+    command:
+      - "--set=receivers.otlp.protocols.http.endpoint=0.0.0.0:4318"
+      - "--set=receivers.otlp.protocols.grpc.endpoint=0.0.0.0:4317"
+    ports:
+      - "127.0.0.1:16686:16686"
+    mem_limit: 512m
+    restart: unless-stopped
+
+  grafana:
+    profiles: [observability]
+    image: grafana/grafana:12.1.0
+    environment:
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_PASSWORD:-admin}
+      GF_AUTH_ANONYMOUS_ENABLED: "true"      # read-only viewer: local demo only
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_USERS_DEFAULT_THEME: light
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports:
+      - "127.0.0.1:3000:3000"
+    depends_on: [prometheus, loki, jaeger]
+    mem_limit: 512m
+    restart: unless-stopped
+
+volumes:
+  db-data:
+  worker-output:

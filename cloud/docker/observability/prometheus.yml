@@ -1,0 +1,18 @@
+# Prometheus: scrapes every API replica. Docker's DNS name `server` resolves to one address
+# per replica, so replicas that the autoscaler adds or removes are found within 5 seconds.
+global:
+  scrape_interval: 5s
+  evaluation_interval: 15s
+
+scrape_configs:
+  - job_name: learnhub-api
+    metrics_path: /metrics
+    dns_sd_configs:
+      - names: [server]
+        type: A
+        port: 5000
+        refresh_interval: 5s
+
+  - job_name: prometheus
+    static_configs:
+      - targets: [localhost:9090]

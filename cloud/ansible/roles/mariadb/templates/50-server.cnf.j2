@@ -1,0 +1,27 @@
+# {{ ansible_managed }}
+[server]
+
+[mysqld]
+user                    = mysql
+pid-file                = /run/mysqld/mysqld.pid
+basedir                 = /usr
+datadir                 = /var/lib/mysql
+tmpdir                  = /tmp
+
+# Listen on the private interface only — never the public internet
+bind-address            = {{ mariadb_bind_address }}
+port                    = {{ mariadb_port }}
+skip-name-resolve
+
+max_connections         = {{ mariadb_max_connections }}
+innodb_buffer_pool_size = {{ mariadb_innodb_buffer_pool_size }}
+
+character-set-server    = utf8mb4
+collation-server        = utf8mb4_unicode_ci
+
+log_error               = /var/log/mysql/error.log
+slow_query_log          = 1
+slow_query_log_file     = /var/log/mysql/slow.log
+long_query_time         = 1
+
+[mariadb]

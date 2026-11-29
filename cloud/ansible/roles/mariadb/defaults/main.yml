@@ -1,0 +1,8 @@
+---
+mariadb_socket: /run/mysqld/mysqld.sock
+mariadb_bind_address: 127.0.0.1
+mariadb_port: 3306
+mariadb_max_connections: 100
+mariadb_innodb_buffer_pool_size: 128M
+mariadb_app_hosts: [localhost]
+mariadb_report_hosts: []

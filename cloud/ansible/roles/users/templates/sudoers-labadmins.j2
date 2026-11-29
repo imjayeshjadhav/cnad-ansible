@@ -1,0 +1,7 @@
+# {{ ansible_managed }}
+# Lab admins may inspect and restart LearnHub services and read their logs — nothing else.
+Cmnd_Alias LEARNHUB_SERVICES = /usr/bin/systemctl status learnhub-*, \
+                               /usr/bin/systemctl restart learnhub-*, \
+                               /usr/bin/systemctl list-timers learnhub-*, \
+                               /usr/bin/journalctl -u learnhub-*
+%labadmins ALL=(root) NOPASSWD: LEARNHUB_SERVICES

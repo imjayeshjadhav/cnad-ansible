@@ -1,0 +1,11 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Run the LearnHub database backup nightly
+
+[Timer]
+OnCalendar={{ worker_backup_schedule }}
+Persistent=true
+RandomizedDelaySec=120
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,20 @@
+---
+# Full deployment, in dependency order. Safe to re-run: every task is idempotent.
+#   ansible-playbook -i inventory.aws.ini playbooks/site.yml --vault-password-file .vault_pass
+- name: Accounts and base configuration
+  ansible.builtin.import_playbook: users.yml
+
+- name: Software installation
+  ansible.builtin.import_playbook: software.yml
+
+- name: Log directories
+  ansible.builtin.import_playbook: logging.yml
+
+- name: Database tier
+  ansible.builtin.import_playbook: database.yml
+
+- name: Web tier
+  ansible.builtin.import_playbook: application.yml
+
+- name: Worker tier
+  ansible.builtin.import_playbook: workers.yml

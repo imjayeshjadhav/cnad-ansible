@@ -1,0 +1,45 @@
+---
+- name: Install base packages
+  ansible.builtin.apt:
+    name: "{{ common_packages }}"
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Set the time zone
+  community.general.timezone:
+    name: "{{ common_timezone }}"
+
+- name: Create the LearnHub service group
+  ansible.builtin.group:
+    name: "{{ learnhub_group }}"
+    system: true
+
+- name: Create the LearnHub service account (no login shell)
+  ansible.builtin.user:
+    name: "{{ learnhub_user }}"
+    group: "{{ learnhub_group }}"
+    system: true
+    home: "{{ learnhub_home }}"
+    create_home: true
+    shell: /usr/sbin/nologin
+
+- name: Restrict the service home directory
+  ansible.builtin.file:
+    path: "{{ learnhub_home }}"
+    state: directory
+    owner: "{{ learnhub_user }}"
+    group: "{{ learnhub_group }}"
+    mode: "0755"
+
+- name: Create the LearnHub configuration directory
+  ansible.builtin.file:
+    path: /etc/learnhub
+    state: directory
+    owner: root
+    group: "{{ learnhub_group }}"
+    mode: "0750"
+
+- name: Configure the host firewall
+  ansible.builtin.import_tasks: firewall.yml
+  when: common_firewall_enabled | bool

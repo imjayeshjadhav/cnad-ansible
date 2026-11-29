@@ -1,0 +1,86 @@
+---
+- name: Install MariaDB server and the Python driver Ansible needs
+  ansible.builtin.apt:
+    name:
+      - mariadb-server
+      - mariadb-client
+      - python3-pymysql
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Configure MariaDB (private bind address, limits, logging)
+  ansible.builtin.template:
+    src: 50-server.cnf.j2
+    dest: /etc/mysql/mariadb.conf.d/50-server.cnf
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart MariaDB
+
+- name: Create the MariaDB log directory
+  ansible.builtin.file:
+    path: /var/log/mysql
+    state: directory
+    owner: mysql
+    group: adm
+    mode: "2750"
+
+- name: Start MariaDB now and on every boot
+  ansible.builtin.systemd_service:
+    name: mariadb
+    state: started
+    enabled: true
+
+- name: Apply configuration changes before creating users
+  ansible.builtin.meta: flush_handlers
+
+# root authenticates through the unix socket on Ubuntu — no root password to manage
+- name: Remove anonymous accounts
+  ansible.mysql.mysql_user:
+    name: ""
+    host_all: true
+    state: absent
+    login_unix_socket: "{{ mariadb_socket }}"
+
+- name: Remove the test database
+  ansible.mysql.mysql_db:
+    name: test
+    state: absent
+    login_unix_socket: "{{ mariadb_socket }}"
+
+- name: Create the application database
+  ansible.mysql.mysql_db:
+    name: "{{ mariadb_database }}"
+    encoding: utf8mb4
+    collation: utf8mb4_unicode_ci
+    state: present
+    login_unix_socket: "{{ mariadb_socket }}"
+
+- name: Create the application user, one grant per web server
+  ansible.mysql.mysql_user:
+    name: "{{ mariadb_app_user }}"
+    host: "{{ item }}"
+    password: "{{ mariadb_app_password }}"
+    priv: "{{ mariadb_database }}.*:ALL"
+    state: present
+    login_unix_socket: "{{ mariadb_socket }}"
+  loop: "{{ mariadb_app_hosts }}"
+  no_log: true
+
+- name: Create the read-only reporting user for the worker tier
+  ansible.mysql.mysql_user:
+    name: "{{ mariadb_report_user }}"
+    host: "{{ item }}"
+    password: "{{ mariadb_report_password }}"
+    priv: "{{ mariadb_database }}.*:SELECT,SHOW VIEW,TRIGGER,LOCK TABLES"
+    state: present
+    login_unix_socket: "{{ mariadb_socket }}"
+  loop: "{{ mariadb_report_hosts }}"
+  no_log: true
+
+- name: Wait for MariaDB to accept connections on its private address
+  ansible.builtin.wait_for:
+    host: "{{ mariadb_bind_address }}"
+    port: "{{ mariadb_port }}"
+    timeout: 30

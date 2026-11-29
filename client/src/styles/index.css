@@ -1,0 +1,154 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/source-sans-3';
+@import '@fontsource-variable/source-serif-4';
+
+/*
+ * LearnHub design tokens — "Library catalogue".
+ * Palette taken from a university library: ink, chalk, paper, cloth-bound
+ * book spines (bookcloth green), brass fittings. Every colour has one job.
+ */
+@theme {
+  /* Colour: base */
+  --color-ink: #16243a;
+  --color-ink-soft: #24344f;
+  --color-ink-line: #33445f;
+  --color-chalk: #f5f6f8;
+  --color-paper: #ffffff;
+  --color-slate: #5b6575;
+  --color-rule: #dde1e7;
+  --color-rule-strong: #c5cbd5;
+
+  /* Colour: roles */
+  --color-bookcloth: #2e5e4e;
+  --color-bookcloth-strong: #234a3d;
+  --color-bookcloth-tint: #e8f0ec;
+  --color-brass: #a8781e;
+  --color-brass-text: #85600f; /* 5.3:1 on white, for the rare brass text */
+  --color-brass-tint: #f7efdf;
+  --color-brick: #a23b2a;
+  --color-brick-strong: #862f21;
+  --color-brick-tint: #f8e9e6;
+  --color-cloth-blue: #4a6fa5;
+
+  /* Book-spine colours, one per category (always paired with the category name) */
+  --color-spine-blue: #4a6fa5;
+  --color-spine-green: #2e5e4e;
+  --color-spine-plum: #6a4c7d;
+  --color-spine-mustard: #a8781e;
+  --color-spine-oxblood: #8a3b32;
+  --color-spine-navy: #16243a;
+  --color-spine-grey: #5b6575;
+
+  /* Type */
+  --font-sans: 'Source Sans 3 Variable', 'Segoe UI', system-ui, sans-serif;
+  --font-serif: 'Source Serif 4 Variable', Georgia, 'Times New Roman', serif;
+
+  /* Modular scale, ratio 1.25 on a 16px base */
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1rem;
+  --text-sm: 0.875rem;
+  --text-sm--line-height: 1.25rem;
+  --text-base: 1rem;
+  --text-base--line-height: 1.5rem;
+  --text-lg: 1.25rem;
+  --text-lg--line-height: 1.75rem;
+  --text-xl: 1.5625rem;
+  --text-xl--line-height: 2rem;
+  --text-2xl: 1.9375rem;
+  --text-2xl--line-height: 2.375rem;
+  --text-3xl: 2.4375rem;
+  --text-3xl--line-height: 2.875rem;
+
+  /* Shape: two radii by hierarchy */
+  --radius-control: 6px;
+  --radius-panel: 10px;
+
+  /* Elevation is reserved for things that move */
+  --shadow-lift: 0 10px 24px -12px rgb(22 36 58 / 0.28), 0 2px 6px -2px rgb(22 36 58 / 0.08);
+  --shadow-overlay: 0 24px 48px -16px rgb(22 36 58 / 0.35);
+
+  /* Motion */
+  --ease-out-soft: cubic-bezier(0.22, 1, 0.36, 1);
+  --animate-shelve: shelve 420ms var(--ease-out-soft) both;
+  --animate-fade-in: fade-in 200ms ease-out both;
+  --animate-rise-in: rise-in 220ms var(--ease-out-soft) both;
+  --animate-slide-in-right: slide-in-right 260ms var(--ease-out-soft) both;
+  --animate-slide-out-right: slide-out-right 160ms ease-in both;
+  --animate-fade-out: fade-out 140ms ease-in both;
+
+  @keyframes shelve {
+    from { opacity: 0; transform: translateY(10px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+  @keyframes fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+  @keyframes fade-out {
+    from { opacity: 1; }
+    to { opacity: 0; }
+  }
+  /* Uses `scale` only: centring is done by Tailwind's separate `translate` property */
+  @keyframes rise-in {
+    from { opacity: 0; scale: 0.97; }
+    to { opacity: 1; scale: 1; }
+  }
+  @keyframes slide-in-right {
+    from { transform: translateX(100%); }
+    to { transform: translateX(0); }
+  }
+  @keyframes slide-out-right {
+    from { transform: translateX(0); }
+    to { transform: translateX(100%); }
+  }
+}
+
+@layer base {
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-rendering: optimizeLegibility;
+  }
+  body {
+    @apply bg-chalk font-sans text-base text-ink antialiased;
+    font-feature-settings: 'kern';
+  }
+  h1, h2, h3 {
+    @apply font-serif text-ink;
+    font-optical-sizing: auto;
+    text-wrap: balance;
+  }
+  p {
+    text-wrap: pretty;
+  }
+  ::selection {
+    background: var(--color-brass-tint);
+    color: var(--color-ink);
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-brass);
+    outline-offset: 2px;
+  }
+  button, [role='button'], a, summary, label[for], select {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: not-allowed;
+  }
+}
+
+@utility tabular {
+  font-variant-numeric: tabular-nums lining-nums;
+}
+
+@utility measure {
+  max-width: 68ch;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -1,0 +1,30 @@
+---
+- name: Install Nginx
+  ansible.builtin.apt:
+    name: nginx
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Hide the Nginx version in responses
+  ansible.builtin.copy:
+    dest: /etc/nginx/conf.d/security.conf
+    content: |
+      # Managed by Ansible
+      server_tokens off;
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload Nginx
+
+- name: Disable the default welcome site
+  ansible.builtin.file:
+    path: /etc/nginx/sites-enabled/default
+    state: absent
+  notify: Reload Nginx
+
+- name: Start Nginx now and on every boot
+  ansible.builtin.systemd_service:
+    name: nginx
+    state: started
+    enabled: true

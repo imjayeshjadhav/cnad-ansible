@@ -1,0 +1,12 @@
+---
+galaxy_info:
+  role_name: worker
+  author: LearnHub
+  description: Enrollment report and database backup jobs on systemd timers
+  license: MIT
+  min_ansible_version: "2.15"
+  platforms:
+    - name: Ubuntu
+      versions: [noble]
+dependencies:
+  - role: python

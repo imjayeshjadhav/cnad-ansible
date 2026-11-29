@@ -1,0 +1,16 @@
+---
+# Address Gunicorn listens on; Nginx on the same host proxies /api here
+api_bind: 127.0.0.1:5000
+learnhub_api_workers: 3
+learnhub_api_version: 2.0.0
+learnhub_api_secret_key: "{{ vault_api_secret_key }}"
+learnhub_api_admin_username: admin
+learnhub_api_admin_password: "{{ vault_admin_password }}"
+
+learnhub_web_root: /var/www/learnhub
+# Built client files on the control node (run `npm run build` in client/ first)
+learnhub_web_dist_dir: "{{ learnhub_src_dir }}/client/dist"
+
+common_firewall_allowed:
+  - { port: "22", proto: tcp, from: any }
+  - { port: "80", proto: tcp, from: any }

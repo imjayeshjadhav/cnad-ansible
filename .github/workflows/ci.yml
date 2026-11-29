@@ -1,0 +1,205 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      deploy:
+        description: Deploy to AWS with Ansible after the checks pass
+        type: boolean
+        default: false
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  server:
+    name: Server tests (SQLite)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: server/requirements*.txt
+      - run: pip install -r server/requirements.txt pytest pytest-cov
+      - name: Unit and integration tests
+        if: hashFiles('test/server/**/*.py') != ''
+        run: pytest test/server --cov=server/app --cov-report=term-missing --cov-fail-under=80
+      - name: Worker report tests
+        if: hashFiles('test/cloud/worker/**/*.py') != ''
+        run: pytest test/cloud/worker
+
+  server-mariadb:
+    name: Server integration tests (MariaDB)
+    runs-on: ubuntu-24.04
+    needs: server
+    services:
+      mariadb:
+        image: mariadb:11.4
+        env:
+          MARIADB_ROOT_PASSWORD: ci-root
+          MARIADB_DATABASE: learnhub_test
+          MARIADB_USER: learnhub
+          MARIADB_PASSWORD: ci-password
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: server/requirements*.txt
+      - run: pip install -r server/requirements.txt pytest
+      - name: Integration tests against MariaDB
+        if: hashFiles('test/server/integration/**/*.py') != ''
+        env:
+          TEST_DATABASE_URL: mysql+pymysql://learnhub:ci-password@127.0.0.1:3306/learnhub_test
+        run: pytest test/server/integration -m "not sqlite_only"
+
+  client:
+    name: Client lint, type check, tests, build
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: client
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: client/package-lock.json
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - name: Unit and integration tests
+        if: hashFiles('test/client/unit/**', 'test/client/integration/**') != ''
+        run: npm test
+      - run: npm run build
+      - uses: actions/upload-artifact@v4
+        with:
+          name: client-dist
+          path: client/dist
+          retention-days: 7
+
+  ansible:
+    name: Ansible lint and syntax check
+    runs-on: ubuntu-24.04
+    defaults:
+      run:
+        working-directory: cloud/ansible
+    env:
+      ANSIBLE_CONFIG: ${{ github.workspace }}/cloud/ansible/ansible.cfg
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install ansible ansible-lint yamllint
+      - run: ansible-galaxy collection install -r requirements.yml
+      - run: mkdir -p logs retry
+      - name: Inventory structure (case study Q1)
+        run: ansible-inventory -i inventory.logical.ini --graph
+      - name: Syntax check every playbook
+        run: |
+          for p in playbooks/*.yml; do
+            ansible-playbook -i inventory.logical.ini "$p" --syntax-check
+          done
+      - name: ansible-lint (production profile)
+        run: ansible-lint --profile production playbooks/ roles/
+
+  molecule:
+    name: Role tests (Molecule)
+    runs-on: ubuntu-24.04
+    needs: ansible
+    if: hashFiles('test/cloud/molecule/**') != ''
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install ansible molecule "molecule-plugins[docker]" docker pytest-testinfra
+      - run: ansible-galaxy collection install -r cloud/ansible/requirements.yml
+      - name: molecule test
+        working-directory: test/cloud
+        run: molecule test --all
+
+  stack:
+    name: Docker Compose stack and end-to-end tests
+    runs-on: ubuntu-24.04
+    needs: [server, client]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build and start the stack
+        run: docker compose -f cloud/docker/docker-compose.yml up -d --build --wait --wait-timeout 180
+      - name: Smoke tests through Nginx
+        env:
+          BASE_URL: http://localhost:8080
+        run: |
+          pip install pytest requests
+          pytest test/cloud/smoke
+      - uses: actions/setup-node@v4
+        if: hashFiles('test/client/e2e/**') != ''
+        with:
+          node-version: "22"
+      - name: Playwright end-to-end tests
+        if: hashFiles('test/client/e2e/**') != ''
+        working-directory: client
+        env:
+          E2E_BASE_URL: http://localhost:8080
+        run: |
+          npm ci
+          npx playwright install --with-deps chromium
+          npm run test:e2e
+      - name: Stack logs on failure
+        if: failure()
+        run: docker compose -f cloud/docker/docker-compose.yml logs --tail 100
+      - name: Stop the stack
+        if: always()
+        run: docker compose -f cloud/docker/docker-compose.yml down -v
+
+  deploy:
+    name: Deploy to AWS
+    runs-on: ubuntu-24.04
+    needs: [server-mariadb, client, ansible, stack]
+    if: github.event_name == 'workflow_dispatch' && inputs.deploy
+    environment: aws   # add required reviewers on this environment in GitHub
+    env:
+      ANSIBLE_CONFIG: ${{ github.workspace }}/cloud/ansible/ansible.cfg
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: client-dist
+          path: client/dist
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install ansible
+      - run: ansible-galaxy collection install -r cloud/ansible/requirements.yml
+      - name: Load SSH key, vault password and inventory from secrets
+        env:
+          SSH_KEY: ${{ secrets.AWS_SSH_PRIVATE_KEY }}
+          VAULT_PASS: ${{ secrets.ANSIBLE_VAULT_PASSWORD }}
+          INVENTORY: ${{ secrets.AWS_INVENTORY }}
+        run: |
+          install -m 700 -d ~/.ssh ~/.learnhub
+          printf '%s\n' "$SSH_KEY" > ~/.ssh/learnhub-aws.pem && chmod 400 ~/.ssh/learnhub-aws.pem
+          printf '%s\n' "$VAULT_PASS" > ~/.learnhub/vault_pass && chmod 600 ~/.learnhub/vault_pass
+          if [ -n "$INVENTORY" ]; then printf '%s\n' "$INVENTORY" > cloud/ansible/inventory.aws.ini; fi
+      - name: Run site.yml
+        working-directory: cloud/ansible
+        run: |
+          mkdir -p logs retry
+          ansible-playbook -i inventory.aws.ini playbooks/site.yml --vault-password-file ~/.learnhub/vault_pass

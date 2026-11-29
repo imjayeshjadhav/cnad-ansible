@@ -1,0 +1,20 @@
+# {{ ansible_managed }}
+[Unit]
+Description=LearnHub daily enrollment report
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User={{ learnhub_user }}
+Group={{ learnhub_group }}
+WorkingDirectory={{ worker_dir }}
+EnvironmentFile=/etc/learnhub/worker.env
+ExecStart={{ worker_dir }}/venv/bin/python {{ worker_dir }}/enrollment_report.py
+# New files: owner rw, group r, others nothing (logs must not be writable by readers)
+UMask=0027
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths={{ worker_report_dir }} {{ learnhub_log_root }}/worker

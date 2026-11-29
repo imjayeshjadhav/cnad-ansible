@@ -1,0 +1,72 @@
+---
+# Case study Q2 — student user accounts with specific permissions.
+
+- name: Create lab groups
+  ansible.builtin.group:
+    name: "{{ item.name }}"
+    gid: "{{ item.gid }}"
+    state: present
+  loop: "{{ users_groups }}"
+  loop_control:
+    label: "{{ item.name }} ({{ item.gid }})"
+
+- name: Create lab user accounts
+  ansible.builtin.user:
+    name: "{{ item.name }}"
+    comment: "{{ item.comment }}"
+    groups: "{{ item.groups }}"
+    append: true
+    shell: /bin/bash
+    create_home: true
+    # No password: sign-in is by SSH key only
+    password: "!"
+    update_password: on_create
+    # Student accounts expire at the end of the semester
+    expires: "{{ omit if (item.expires | default(true)) is false else users_expiry_epoch }}"
+  loop: "{{ users_accounts }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Make home directories private to their owner
+  ansible.builtin.file:
+    path: "/home/{{ item.name }}"
+    state: directory
+    owner: "{{ item.name }}"
+    group: "{{ item.name }}"
+    mode: "0750"
+  loop: "{{ users_accounts }}"
+  loop_control:
+    label: "/home/{{ item.name }}"
+
+- name: Install SSH public keys where provided
+  ansible.posix.authorized_key:
+    user: "{{ item.name }}"
+    key: "{{ item.ssh_key }}"
+    state: present
+    exclusive: false
+  loop: "{{ users_accounts | selectattr('ssh_key', 'defined') | list }}"
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Create the shared student workspace (group-writable, setgid)
+  ansible.builtin.file:
+    path: "{{ users_shared_dir }}"
+    state: directory
+    owner: root
+    group: students
+    mode: "2770"
+
+- name: Grant lab admins limited sudo for LearnHub services only
+  ansible.builtin.template:
+    src: sudoers-labadmins.j2
+    dest: /etc/sudoers.d/50-learnhub-labadmins
+    owner: root
+    group: root
+    mode: "0440"
+    # A broken sudoers file would lock everyone out: check it before installing
+    validate: /usr/sbin/visudo -cf %s
+
+- name: Make sure students have no sudo rights
+  ansible.builtin.file:
+    path: /etc/sudoers.d/50-learnhub-students
+    state: absent

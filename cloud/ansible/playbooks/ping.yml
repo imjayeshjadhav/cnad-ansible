@@ -1,0 +1,19 @@
+---
+# Case study Q4 helper — first check when a host is reported UNREACHABLE.
+#   ansible-playbook -i inventory.aws.ini playbooks/ping.yml
+- name: Check every host is reachable and can become root
+  hosts: lab
+  gather_facts: false
+  tasks:
+    - name: Connect over SSH and run Python
+      ansible.builtin.ping:
+
+    - name: Confirm privilege escalation works
+      ansible.builtin.command: id -un
+      become: true
+      register: whoami
+      changed_when: false
+
+    - name: Report
+      ansible.builtin.debug:
+        msg: "{{ inventory_hostname }} ({{ ansible_host }}): SSH ok, sudo as {{ whoami.stdout }}"

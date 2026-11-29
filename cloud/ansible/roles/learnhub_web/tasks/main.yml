@@ -1,0 +1,61 @@
+---
+- name: Check the client has been built on the control node
+  ansible.builtin.stat:
+    path: "{{ learnhub_web_dist_dir }}/index.html"
+  delegate_to: localhost
+  become: false
+  run_once: true
+  register: learnhub_web_client_build
+
+- name: Stop with a clear message if the client is not built
+  ansible.builtin.assert:
+    that: learnhub_web_client_build.stat.exists
+    fail_msg: >-
+      {{ learnhub_web_dist_dir }}/index.html not found. Build the client first:
+      cd client && npm ci && npm run build
+  run_once: true
+
+- name: Create the web root
+  ansible.builtin.file:
+    path: "{{ learnhub_web_root }}"
+    state: directory
+    owner: root
+    group: www-data
+    mode: "0755"
+
+- name: Publish the built React client
+  ansible.builtin.copy:
+    src: "{{ learnhub_web_dist_dir }}/"
+    dest: "{{ learnhub_web_root }}/"
+    owner: root
+    group: www-data
+    mode: u=rwX,g=rX,o=rX
+
+- name: Install the LearnHub site configuration
+  ansible.builtin.template:
+    src: learnhub-site.conf.j2
+    dest: /etc/nginx/sites-available/learnhub
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Reload Nginx
+
+- name: Enable the LearnHub site
+  ansible.builtin.file:
+    src: /etc/nginx/sites-available/learnhub
+    dest: /etc/nginx/sites-enabled/learnhub
+    state: link
+  notify: Reload Nginx
+
+- name: Apply the Nginx reload before the smoke test
+  ansible.builtin.meta: flush_handlers
+
+- name: Smoke test the site through Nginx
+  ansible.builtin.uri:
+    url: "http://127.0.0.1/{{ item }}"
+    status_code: 200
+  loop: ["", api/readyz]
+  register: learnhub_web_smoke
+  until: learnhub_web_smoke.status == 200
+  retries: 5
+  delay: 2

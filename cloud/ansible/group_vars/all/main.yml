@@ -1,0 +1,57 @@
+---
+# Variables shared by every host. Secrets live in vault.yml (ansible-vault encrypted).
+
+# Repository root on the control node (playbooks/ -> ansible/ -> cloud/ -> root)
+learnhub_src_dir: "{{ playbook_dir }}/../../.."
+
+common_timezone: Asia/Kolkata
+common_firewall_enabled: true
+
+# Service account that runs the API and worker jobs
+learnhub_user: learnhub
+learnhub_group: learnhub
+learnhub_home: /opt/learnhub
+
+# Group whose members may read LearnHub logs (students and lab admins)
+log_reader_group: learnhub-readers
+learnhub_log_root: /var/log/learnhub
+
+# --- Case study Q2: student accounts with specific permissions -------------
+users_groups:
+  - name: students
+    gid: 3001
+  - name: labadmins
+    gid: 3002
+  - name: "{{ log_reader_group }}"
+    gid: 3003
+
+# Accounts expire at the end of the semester
+users_expiry_date: "2027-05-31"
+
+users_accounts:
+  - name: student01
+    comment: Lab student 01
+    groups: [students, "{{ log_reader_group }}"]
+  - name: student02
+    comment: Lab student 02
+    groups: [students, "{{ log_reader_group }}"]
+  - name: student03
+    comment: Lab student 03
+    groups: [students, "{{ log_reader_group }}"]
+  - name: labadmin
+    comment: Lab administrator
+    groups: [labadmins, "{{ log_reader_group }}"]
+    expires: false
+
+# Shared, group-writable workspace for students (setgid keeps files in the group)
+users_shared_dir: /srv/lab-shared
+
+# --- Database connection (used by web and worker tiers) ---------------------
+mariadb_database: learnhub_db
+mariadb_app_user: learnhub
+mariadb_app_password: "{{ vault_mariadb_app_password }}"
+mariadb_report_user: learnhub_report
+mariadb_report_password: "{{ vault_mariadb_report_password }}"
+# Private address of the (first) database server
+mariadb_host: "{{ hostvars[groups['dbservers'][0]]['private_ip'] }}"
+mariadb_port: 3306

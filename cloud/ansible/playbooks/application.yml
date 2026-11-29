@@ -1,0 +1,11 @@
+---
+# Rolling deploy: one web server at a time, so the others keep serving.
+- name: LearnHub API and web client on the web servers
+  hosts: webservers
+  become: true
+  serial: 1
+  roles:
+    - role: learnhub_api
+      tags: [api]
+    - role: learnhub_web
+      tags: [web]

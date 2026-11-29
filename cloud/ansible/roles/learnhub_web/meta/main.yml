@@ -1,0 +1,12 @@
+---
+galaxy_info:
+  role_name: learnhub_web
+  author: LearnHub
+  description: Publishes the React client behind Nginx and proxies /api to Gunicorn
+  license: MIT
+  min_ansible_version: "2.15"
+  platforms:
+    - name: Ubuntu
+      versions: [noble]
+dependencies:
+  - role: nginx

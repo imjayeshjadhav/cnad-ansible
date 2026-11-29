@@ -1,0 +1,7 @@
+---
+- name: Report and backup jobs on the worker nodes
+  hosts: workers
+  become: true
+  roles:
+    - role: worker
+      tags: [worker]

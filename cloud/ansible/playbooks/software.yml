@@ -1,0 +1,17 @@
+---
+# Case study Q3 — software installation through reusable roles.
+- name: Python and Git on every lab machine
+  hosts: lab
+  become: true
+  roles:
+    - role: python
+      tags: [python]
+    - role: git
+      tags: [git]
+
+- name: Java on the worker nodes
+  hosts: workers
+  become: true
+  roles:
+    - role: java
+      tags: [java]

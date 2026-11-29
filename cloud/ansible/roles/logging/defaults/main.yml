@@ -1,0 +1,8 @@
+---
+logging_keep_days: 14
+
+# Directory, and the account that writes to it
+logging_service_dirs:
+  - { name: api, owner: "{{ learnhub_user }}" }
+  - { name: nginx, owner: www-data }
+  - { name: worker, owner: "{{ learnhub_user }}" }

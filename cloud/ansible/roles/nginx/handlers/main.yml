@@ -1,0 +1,13 @@
+---
+# notify: Reload Nginx  runs both handlers, in this order. If the configuration
+# test fails the play stops there, so a typo never reaches the running server.
+- name: Validate Nginx configuration
+  ansible.builtin.command: nginx -t
+  changed_when: false
+  listen: Reload Nginx
+
+- name: Apply Nginx reload
+  ansible.builtin.systemd_service:
+    name: nginx
+    state: reloaded
+  listen: Reload Nginx

@@ -1,0 +1,6 @@
+# Shell scripts, Ansible templates and config files run on Linux: always LF,
+# even when the repository is checked out on Windows.
+* text=auto eol=lf
+*.jpg binary
+*.png binary
+*.woff2 binary

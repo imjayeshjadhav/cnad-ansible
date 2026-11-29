@@ -1,0 +1,3 @@
+---
+# user module wants the expiry as seconds since the epoch
+users_expiry_epoch: "{{ (users_expiry_date | to_datetime('%Y-%m-%d')).strftime('%s') | int }}"

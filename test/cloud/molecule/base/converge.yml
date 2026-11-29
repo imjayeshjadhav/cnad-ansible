@@ -1,0 +1,17 @@
+---
+- name: Converge the base roles
+  hosts: all
+  become: true
+  vars_files:
+    # The same variables the real deployment uses
+    - ../../../../cloud/ansible/group_vars/all/main.yml
+  vars:
+    learnhub_src_dir: "{{ playbook_dir }}/../../../.."
+    common_firewall_enabled: false
+  roles:
+    - common
+    - users
+    - python
+    - git
+    - java
+    - logging

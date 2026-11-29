@@ -1,0 +1,7 @@
+---
+users_groups:
+  - { name: students, gid: 3001 }
+  - { name: labadmins, gid: 3002 }
+users_accounts: []
+users_expiry_date: "2099-12-31"
+users_shared_dir: /srv/lab-shared

@@ -1,0 +1,86 @@
+---
+- name: Install the MariaDB client (for mysqldump)
+  ansible.builtin.apt:
+    name: mariadb-client
+    state: present
+    update_cache: true
+    cache_valid_time: 3600
+
+- name: Create worker directories
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    state: directory
+    owner: "{{ learnhub_user }}"
+    group: "{{ item.group | default(learnhub_group) }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - { path: "{{ worker_dir }}", mode: "0755" }
+    - { path: /var/lib/learnhub, mode: "0750" }
+    # Reports are readable by lab admins and students in the readers group
+    - { path: "{{ worker_report_dir }}", mode: "2750", group: "{{ log_reader_group }}" }
+    # Backups contain personal data: service account only
+    - { path: "{{ worker_backup_dir }}", mode: "0700" }
+  loop_control:
+    label: "{{ item.path }}"
+
+- name: Copy the worker jobs
+  ansible.builtin.copy:
+    src: "{{ learnhub_src_dir }}/cloud/worker/{{ item.name }}"
+    dest: "{{ worker_dir }}/{{ item.name }}"
+    owner: "{{ learnhub_user }}"
+    group: "{{ learnhub_group }}"
+    mode: "{{ item.mode }}"
+  loop:
+    - { name: enrollment_report.py, mode: "0755" }
+    - { name: backup_db.sh, mode: "0755" }
+    - { name: requirements.txt, mode: "0644" }
+  loop_control:
+    label: "{{ item.name }}"
+
+- name: Install job dependencies into a virtual environment
+  ansible.builtin.pip:
+    requirements: "{{ worker_dir }}/requirements.txt"
+    virtualenv: "{{ worker_dir }}/venv"
+    virtualenv_command: python3 -m venv
+  become: true
+  become_user: "{{ learnhub_user }}"
+
+- name: Write the worker environment file (read-only DB account)
+  ansible.builtin.template:
+    src: worker.env.j2
+    dest: /etc/learnhub/worker.env
+    owner: root
+    group: "{{ learnhub_group }}"
+    mode: "0640"
+
+- name: Install systemd services and timers for the jobs
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: "/etc/systemd/system/{{ item }}"
+    owner: root
+    group: root
+    mode: "0644"
+  loop:
+    - learnhub-report.service
+    - learnhub-report.timer
+    - learnhub-backup.service
+    - learnhub-backup.timer
+  notify: Reload systemd
+
+- name: Apply unit changes
+  ansible.builtin.meta: flush_handlers
+
+- name: Enable and start the timers
+  ansible.builtin.systemd_service:
+    name: "{{ item }}"
+    state: started
+    enabled: true
+  loop:
+    - learnhub-report.timer
+    - learnhub-backup.timer
+
+- name: Check the worker can reach the database
+  ansible.builtin.wait_for:
+    host: "{{ mariadb_host }}"
+    port: "{{ mariadb_port }}"
+    timeout: 15

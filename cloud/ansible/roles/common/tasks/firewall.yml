@@ -1,0 +1,32 @@
+---
+# Defence in depth: AWS security groups filter first, UFW filters again on the host.
+- name: Install UFW
+  ansible.builtin.apt:
+    name: ufw
+    state: present
+
+- name: Allow open ports for this tier
+  community.general.ufw:
+    rule: allow
+    port: "{{ item.port }}"
+    proto: "{{ item.proto | default('tcp') }}"
+    from_ip: "{{ item.from | default('any') }}"
+  loop: "{{ common_firewall_allowed | default([{'port': '22'}]) }}"
+  loop_control:
+    label: "{{ item.port }}/{{ item.proto | default('tcp') }} from {{ item.from | default('any') }}"
+
+- name: Allow restricted ports only from named sources
+  community.general.ufw:
+    rule: allow
+    port: "{{ item.0.port }}"
+    proto: tcp
+    from_ip: "{{ item.1 }}"
+  loop: "{{ common_firewall_restricted | default([]) | subelements('sources') }}"
+  loop_control:
+    label: "{{ item.0.port }}/tcp from {{ item.1 }}"
+
+- name: Deny everything else inbound and enable UFW
+  community.general.ufw:
+    state: enabled
+    policy: deny
+    direction: incoming

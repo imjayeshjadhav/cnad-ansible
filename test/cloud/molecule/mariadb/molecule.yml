@@ -1,0 +1,41 @@
+---
+# Scenario "mariadb": the database role on a fresh host.
+#   cd test/cloud && molecule test -s mariadb
+dependency:
+  name: galaxy
+  options:
+    requirements-file: ${MOLECULE_PROJECT_DIRECTORY}/../../cloud/ansible/requirements.yml
+driver:
+  name: docker
+platforms:
+  - name: learnhub-molecule-db
+    image: ubuntu:24.04
+    dockerfile: ../Dockerfile.j2
+    pre_build_image: false
+    privileged: true
+    cgroupns_mode: private
+    command: /sbin/init
+    tmpfs:
+      - /run
+      - /run/lock
+      - /tmp
+    groups:
+      - dbservers
+provisioner:
+  name: ansible
+  env:
+    ANSIBLE_ROLES_PATH: ${MOLECULE_PROJECT_DIRECTORY}/../../cloud/ansible/roles
+verifier:
+  name: testinfra
+  options:
+    sudo: true
+scenario:
+  test_sequence:
+    - dependency
+    - destroy
+    - syntax
+    - create
+    - converge
+    - idempotence
+    - verify
+    - destroy

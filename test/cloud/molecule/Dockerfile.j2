@@ -1,0 +1,13 @@
+# Molecule test instance: Ubuntu 24.04 with systemd as PID 1 (like an EC2 instance).
+FROM {{ item.image }}
+ENV DEBIAN_FRONTEND=noninteractive container=docker
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends systemd systemd-sysv dbus sudo python3 ca-certificates iproute2 \
+ && apt-get clean && rm -rf /var/lib/apt/lists/* \
+ && rm -f /lib/systemd/system/multi-user.target.wants/* /etc/systemd/system/*.wants/* \
+          /lib/systemd/system/local-fs.target.wants/* \
+          /lib/systemd/system/sockets.target.wants/*udev* \
+          /lib/systemd/system/sockets.target.wants/*initctl* \
+          /lib/systemd/system/sysinit.target.wants/systemd-tmpfiles-setup*
+STOPSIGNAL SIGRTMIN+3
+CMD ["/sbin/init"]

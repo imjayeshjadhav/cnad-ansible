@@ -1,0 +1,55 @@
+---
+# The log root is 0750 root:<readers>. Accounts that write logs below it must be
+# able to enter it, so they join the readers group too.
+- name: Let the service accounts enter the log root
+  ansible.builtin.user:
+    name: "{{ item }}"
+    groups: "{{ log_reader_group }}"
+    append: true
+  loop: "{{ logging_service_dirs | map(attribute='owner') | unique | list }}"
+
+- name: Create the log root, readable by the log readers group
+  ansible.builtin.file:
+    path: "{{ learnhub_log_root }}"
+    state: directory
+    owner: root
+    group: "{{ log_reader_group }}"
+    mode: "0750"
+
+- name: Create a log directory per service
+  ansible.builtin.file:
+    path: "{{ learnhub_log_root }}/{{ item.name }}"
+    state: directory
+    owner: "{{ item.owner }}"
+    group: "{{ log_reader_group }}"
+    # setgid: new log files inherit the readers group
+    mode: "2750"
+  loop: "{{ logging_service_dirs }}"
+  loop_control:
+    label: "{{ learnhub_log_root }}/{{ item.name }} ({{ item.owner }})"
+
+- name: Find existing log files
+  ansible.builtin.find:
+    paths: "{{ learnhub_log_root }}"
+    patterns: "*.log*"
+    recurse: true
+  register: logging_existing_files
+
+# Readers may read logs but never alter them
+- name: Make existing log files read-only for the readers group
+  ansible.builtin.file:
+    path: "{{ item.path }}"
+    group: "{{ log_reader_group }}"
+    mode: "0640"
+  loop: "{{ logging_existing_files.files }}"
+  loop_control:
+    label: "{{ item.path }}"
+  when: item.mode != '0640' or item.gr_name != log_reader_group
+
+- name: Rotate LearnHub logs daily
+  ansible.builtin.template:
+    src: logrotate.j2
+    dest: /etc/logrotate.d/learnhub
+    owner: root
+    group: root
+    mode: "0644"

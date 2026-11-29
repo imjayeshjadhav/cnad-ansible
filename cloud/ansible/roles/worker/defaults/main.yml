@@ -1,0 +1,8 @@
+---
+worker_dir: /opt/learnhub/worker
+worker_report_dir: /var/lib/learnhub/reports
+worker_backup_dir: /var/lib/learnhub/backups
+worker_report_retention_days: 30
+worker_backup_retention_days: 7
+worker_report_schedule: "*-*-* 01:30:00"
+worker_backup_schedule: "*-*-* 02:00:00"

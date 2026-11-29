@@ -1,0 +1,18 @@
+---
+# MariaDB listens only on the private interface
+mariadb_bind_address: "{{ private_ip }}"
+
+# Only the web and worker tiers may connect
+mariadb_app_hosts: "{{ groups['webservers'] | map('extract', hostvars, 'private_ip') | list }}"
+mariadb_report_hosts: "{{ groups['workers'] | map('extract', hostvars, 'private_ip') | list }}"
+
+mariadb_max_connections: 100
+mariadb_innodb_buffer_pool_size: 256M
+
+common_firewall_allowed:
+  - { port: "22", proto: tcp, from: any }
+
+# Port 3306 is opened only to these source addresses
+common_firewall_restricted:
+  - port: "3306"
+    sources: "{{ (mariadb_app_hosts + mariadb_report_hosts) | unique }}"

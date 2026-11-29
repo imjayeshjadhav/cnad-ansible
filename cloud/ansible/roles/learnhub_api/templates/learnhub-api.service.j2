@@ -1,0 +1,31 @@
+# {{ ansible_managed }}
+[Unit]
+Description=LearnHub REST API (Gunicorn)
+Documentation=file://{{ learnhub_api_dir }}/wsgi.py
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User={{ learnhub_user }}
+Group={{ learnhub_group }}
+WorkingDirectory={{ learnhub_api_dir }}
+EnvironmentFile=/etc/learnhub/api.env
+ExecStart={{ learnhub_api_venv }}/bin/gunicorn -c gunicorn.conf.py wsgi:app
+ExecReload=/bin/kill -HUP $MAINPID
+Restart=always
+RestartSec=3
+KillMode=mixed
+TimeoutStopSec=25
+
+# Hardening: the API needs nothing beyond its own files and log directory
+# New files: owner rw, group r, others nothing (logs must not be writable by readers)
+UMask=0027
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths={{ learnhub_log_root }}/api
+
+[Install]
+WantedBy=multi-user.target

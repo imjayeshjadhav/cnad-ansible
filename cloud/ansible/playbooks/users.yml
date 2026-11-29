@@ -1,0 +1,15 @@
+---
+# Case study Q2 — create student accounts with specific permissions on every lab machine.
+#
+# Permissions applied:
+#   students   no sudo, private home (0750), shared workspace /srv/lab-shared (2770),
+#              read-only access to LearnHub logs, accounts expire at semester end
+#   labadmins  sudo limited to status/restart/journal of learnhub-* services
+- name: Base configuration and lab user accounts
+  hosts: lab
+  become: true
+  roles:
+    - role: common
+      tags: [common]
+    - role: users
+      tags: [users]

@@ -1,0 +1,13 @@
+---
+common_packages:
+  - acl            # lets Ansible become unprivileged users safely
+  - ca-certificates
+  - curl
+  - htop
+  - logrotate
+  - rsync
+  - tzdata
+  - unzip
+  - vim
+common_timezone: UTC
+common_firewall_enabled: true

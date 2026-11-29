@@ -1,0 +1,7 @@
+---
+- name: MariaDB on the database servers
+  hosts: dbservers
+  become: true
+  roles:
+    - role: mariadb
+      tags: [mariadb]

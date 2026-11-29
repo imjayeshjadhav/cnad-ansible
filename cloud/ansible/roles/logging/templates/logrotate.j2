@@ -1,0 +1,14 @@
+# {{ ansible_managed }}
+{% for dir in logging_service_dirs %}
+{{ learnhub_log_root }}/{{ dir.name }}/*.log {
+    su {{ dir.owner }} {{ log_reader_group }}
+    daily
+    rotate {{ logging_keep_days }}
+    missingok
+    notifempty
+    compress
+    delaycompress
+    copytruncate
+    create 0640 {{ dir.owner }} {{ log_reader_group }}
+}
+{% endfor %}

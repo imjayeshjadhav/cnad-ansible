@@ -1,0 +1,6 @@
+---
+- name: Restart LearnHub API
+  ansible.builtin.systemd_service:
+    name: learnhub-api
+    state: restarted
+    daemon_reload: true

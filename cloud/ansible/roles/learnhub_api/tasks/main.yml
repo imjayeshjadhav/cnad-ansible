@@ -1,0 +1,98 @@
+---
+- name: Create the application directory
+  ansible.builtin.file:
+    path: "{{ learnhub_api_dir }}"
+    state: directory
+    owner: "{{ learnhub_user }}"
+    group: "{{ learnhub_group }}"
+    mode: "0755"
+
+- name: Copy the API source code
+  ansible.builtin.copy:
+    src: "{{ learnhub_src_dir }}/server/app/"
+    dest: "{{ learnhub_api_dir }}/app/"
+    owner: "{{ learnhub_user }}"
+    group: "{{ learnhub_group }}"
+    mode: u=rwX,g=rX,o=rX
+  notify: Restart LearnHub API
+
+- name: Copy the database migrations
+  ansible.builtin.copy:
+    src: "{{ learnhub_src_dir }}/server/migrations/"
+    dest: "{{ learnhub_api_dir }}/migrations/"
+    owner: "{{ learnhub_user }}"
+    group: "{{ learnhub_group }}"
+    mode: u=rwX,g=rX,o=rX
+  notify: Restart LearnHub API
+
+- name: Copy the entry point, Gunicorn settings and requirements
+  ansible.builtin.copy:
+    src: "{{ learnhub_src_dir }}/server/{{ item }}"
+    dest: "{{ learnhub_api_dir }}/{{ item }}"
+    owner: "{{ learnhub_user }}"
+    group: "{{ learnhub_group }}"
+    mode: "0644"
+  loop: [wsgi.py, gunicorn.conf.py, requirements.txt]
+  notify: Restart LearnHub API
+
+- name: Install Python dependencies into a virtual environment
+  ansible.builtin.pip:
+    requirements: "{{ learnhub_api_dir }}/requirements.txt"
+    virtualenv: "{{ learnhub_api_venv }}"
+    virtualenv_command: python3 -m venv
+  become: true
+  become_user: "{{ learnhub_user }}"
+  notify: Restart LearnHub API
+
+- name: Write the API environment file (secrets from the vault)
+  ansible.builtin.template:
+    src: api.env.j2
+    dest: /etc/learnhub/api.env
+    owner: root
+    group: "{{ learnhub_group }}"
+    mode: "0640"
+  notify: Restart LearnHub API
+
+# One-off release step: apply schema migrations and load demo data once, from one web node only
+- name: Initialise the database schema
+  ansible.builtin.shell: |
+    set -a && . /etc/learnhub/api.env && set +a
+    {{ learnhub_api_venv }}/bin/flask --app wsgi init-db
+  args:
+    chdir: "{{ learnhub_api_dir }}"
+    executable: /bin/bash
+  become: true
+  become_user: "{{ learnhub_user }}"
+  run_once: true
+  register: learnhub_api_init_db
+  changed_when: >-
+    'schema unchanged' not in learnhub_api_init_db.stdout
+    or 'seeded courses=0 enrollments=0' not in learnhub_api_init_db.stdout
+
+- name: Install the systemd unit for Gunicorn
+  ansible.builtin.template:
+    src: learnhub-api.service.j2
+    dest: /etc/systemd/system/learnhub-api.service
+    owner: root
+    group: root
+    mode: "0644"
+  notify: Restart LearnHub API
+
+- name: Start the API now and on every boot
+  ansible.builtin.systemd_service:
+    name: learnhub-api
+    state: started
+    enabled: true
+    daemon_reload: true
+
+- name: Apply pending restarts before health checks
+  ansible.builtin.meta: flush_handlers
+
+- name: Wait until the API reports ready (database reachable)
+  ansible.builtin.uri:
+    url: "http://{{ api_bind }}/api/readyz"
+    return_content: true
+  register: learnhub_api_readyz
+  until: learnhub_api_readyz.status == 200
+  retries: 15
+  delay: 2

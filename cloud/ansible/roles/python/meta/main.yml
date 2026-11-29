@@ -1,0 +1,11 @@
+---
+galaxy_info:
+  role_name: python
+  author: LearnHub
+  description: Installs Python 3 with venv and pip
+  license: MIT
+  min_ansible_version: "2.15"
+  platforms:
+    - name: Ubuntu
+      versions: [noble]
+dependencies: []

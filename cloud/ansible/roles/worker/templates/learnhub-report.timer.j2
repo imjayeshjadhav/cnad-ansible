@@ -1,0 +1,12 @@
+# {{ ansible_managed }}
+[Unit]
+Description=Run the LearnHub enrollment report daily
+
+[Timer]
+OnCalendar={{ worker_report_schedule }}
+# Run a missed job at the next boot (e.g. the instance was stopped overnight)
+Persistent=true
+RandomizedDelaySec=120
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,5 @@
+---
+git_system_config:
+  - { name: init.defaultBranch, value: main }
+  - { name: pull.rebase, value: "false" }
+  - { name: safe.directory, value: "{{ learnhub_home | default('/opt/learnhub') }}" }

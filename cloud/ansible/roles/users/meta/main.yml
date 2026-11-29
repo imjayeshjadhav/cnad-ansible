@@ -1,0 +1,11 @@
+---
+galaxy_info:
+  role_name: users
+  author: LearnHub
+  description: Student and lab admin accounts, groups, SSH keys and limited sudo
+  license: MIT
+  min_ansible_version: "2.15"
+  platforms:
+    - name: Ubuntu
+      versions: [noble]
+dependencies: []
