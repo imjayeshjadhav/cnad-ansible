@@ -8,7 +8,7 @@ RUN npm run build
 
 # Stage 2: serve it with Nginx (the -otel variant includes the OpenTelemetry module),
 # proxying /api to the server
-FROM nginx:1.27-alpine-otel
+FROM nginx:1.31-alpine-otel
 ENV API_UPSTREAM=server:5000 \
     OTEL_TRACE=off \
     OTEL_EXPORTER_HOSTPORT=127.0.0.1:4317     HSTS_VALUE=""     HTTPS_REDIRECT=off
